@@ -16,7 +16,7 @@
 // Bump this whenever you paste a new copy in, so you can tell at a
 // glance which version Google is actually serving. Open the /exec URL
 // in a browser and the version is printed on the page.
-var VERSION = 'v27 — drawing a winner no longer overwrites their registration';
+var VERSION = 'v28 — the admin can send the pass to everyone at once';
 
 var SHEET_NAME = 'Entries';
 var WINNERS_NAME = 'Winners';
@@ -521,6 +521,8 @@ function doGet(e) {
       } else if (p.action === 'adminLogin')        ao = { ok: true, name: me.name };
       else if (p.action === 'adminPeople')         ao = adminPeople_();
       else if (p.action === 'adminResend')         ao = adminResend_(me, p.t);
+      else if (p.action === 'adminSendPreview')    ao = adminSendPreview_(p);
+      else if (p.action === 'adminSendAll')        ao = adminSendAll_(me, p);
       else if (p.action === 'adminUndo')           ao = adminUndoCheckIn_(me, p.t, p.who);
       else if (p.action === 'adminParty')          ao = adminSetParty_(me, p.t, p.n);
       else if (p.action === 'adminStaff')          ao = adminStaff_();
@@ -1451,13 +1453,15 @@ var STAFF_NAME = 'Check-in staff';
 var REG_HEADERS = [
   'Registered at', 'Ticket', 'First name', 'Last name', 'Phone', 'Email',
   'Address', 'City', 'State', 'Zip', 'Party size', 'Guests',
-  'Pass sent', 'Checked in at', 'Checked in by', 'Scans', 'How', 'Who is in'
+  'Pass sent', 'Checked in at', 'Checked in by', 'Scans', 'How', 'Who is in',
+  'Reminder sent'
 ];
 
 var R = {
   TIME: 1, TICKET: 2, FIRST: 3, LAST: 4, PHONE: 5, EMAIL: 6,
   ADDRESS: 7, CITY: 8, STATE: 9, ZIP: 10, PARTY: 11, GUESTS: 12,
-  SENT: 13, IN_AT: 14, IN_BY: 15, SCANS: 16, HOW: 17, IN_LIST: 18
+  SENT: 13, IN_AT: 14, IN_BY: 15, SCANS: 16, HOW: 17, IN_LIST: 18,
+  REMINDED: 19
 };
 
 var STAFF_HEADERS = ['Name', 'Code', 'Added', 'Last used', 'People scanned'];
@@ -1609,6 +1613,17 @@ function getRegSheet_() {
     // Fill those in rather than making him start the sheet again
     // with registrations already in it.
     //
+    // A heading was added after this sheet was made, and the tab is
+    // narrower than the headings now are. Widen it first: every read
+    // below asks for REG_HEADERS.length columns, and asking a sheet
+    // for a column it does not have throws rather than returning
+    // blanks -- which would take the gate and the intake down with
+    // it, not just this one heading.
+    if (sh.getMaxColumns() < REG_HEADERS.length) {
+      sh.insertColumnsAfter(sh.getMaxColumns(),
+                            REG_HEADERS.length - sh.getMaxColumns());
+    }
+
     // Read the heading row itself rather than asking the sheet how
     // wide it is: rows written by a newer version are already the
     // full width, so the sheet looks complete while the headings
@@ -2174,6 +2189,22 @@ function passHtml_(row) {
               'Show the number below at the gate.</div>';
   }
 
+  /* A line the admin typed when sending this batch -- "this Sunday",
+     "gates open at 3", whatever the moment calls for. Sits above the
+     pass so it is read first, and is simply absent the rest of the
+     time: the registration email has no note and must not grow an
+     empty box where one would go. */
+  var noteBlock = '';
+  if (trim_(row.note)) {
+    noteBlock =
+      '<tr><td style="padding:22px 34px 0">' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">' +
+      '<tr><td bgcolor="#FFF8E6" style="background:#FFF8E6;border-left:4px solid #F0B429;' +
+      'padding:16px 18px;font-size:15.5px;line-height:1.55;color:#4A3B14">' +
+      esc_(trim_(row.note)).replace(/\r?\n/g, '<br>') +
+      '</td></tr></table></td></tr>';
+  }
+
   var gold = 'font-size:11px;font-weight:bold;letter-spacing:1.5px;' +
              'color:#8A6A1E;text-transform:uppercase;padding-bottom:12px';
   var label = 'padding:7px 0;color:#6B7C90;font-size:13.5px';
@@ -2196,6 +2227,8 @@ function passHtml_(row) {
   '<div style="font-size:26px;font-weight:bold;color:#FFFFFF;padding-top:9px;line-height:1.2">' + esc_(name) + '</div>' +
   '<div style="font-size:15px;color:#B9CBDE;padding-top:9px;line-height:1.5">Sunday, December 6 &middot; Houston City Hall</div>' +
   '</td></tr>' +
+
+  noteBlock +
 
   /* the welcome */
   '<tr><td style="padding:26px 34px 0;font-size:15.5px;color:#16202E;line-height:1.65">' +
@@ -2359,8 +2392,9 @@ function sendPass_(row) {
     };
     if (NOTIFY.raffle) opts.replyTo = NOTIFY.raffle;
 
-    MailApp.sendEmail(row.email, PASS_SUBJECT,
+    MailApp.sendEmail(row.email, trim_(row.subject) || PASS_SUBJECT,
       'Hi ' + (trim_(row.first) || 'there') + ', here is your Chanukah Fest pass.\n\n' +
+      (trim_(row.note) ? trim_(row.note) + '\n\n' : '') +
       '   ' + TICKET_TAG + row.ticket + '\n\n' +
       'Have it ready at the gate. Sunday, December 6, Houston City Hall.\n' +
       'Enter from Smith Street, between Walker and McKinney. Opens 3:00 PM.\n\n' +
@@ -3816,6 +3850,230 @@ function adminSetParty___raw(admin, ticket, howMany) {
   return { ok: false, error: 'No pass with that number.' };
 }
 
+
+/* ==================================================================
+   Sending the pass to everybody at once
+
+   One button, pressed a few days before the festival and again on
+   the morning of it. Three things make that safe:
+
+   - the page asks first, and the question carries the real count,
+     read at that moment rather than remembered from earlier;
+   - nobody already through the gate gets one, so a reminder sent at
+     five o'clock does not reach the family eating latkes inside;
+   - every send is stamped, so a second press warns about who was
+     written to recently instead of quietly mailing them again.
+
+   It runs in chunks. Apps Script stops a function at six minutes,
+   and a hundred and sixty passes do not reliably finish inside
+   that: each one draws a QR code. So the page asks for a stretch of
+   rows, gets told where to resume, and comes back for the next one.
+   Stamps are written as each pass goes out rather than all at the
+   end, so a run that dies halfway still knows exactly what was sent
+   -- the one thing that must never be guessed at, since the cost of
+   guessing wrong is mailing four hundred people twice.
+   ================================================================== */
+
+var SEND_CHUNK_ROWS = 40;        // passes per request
+var SEND_CHUNK_MS   = 180000;    // and well short of the six-minute wall
+
+/** How much mail is left today, or -1 when Google will not say. */
+function mailLeft_() {
+  try { return MailApp.getRemainingDailyQuota(); }
+  catch (e) { return -1; }
+}
+
+/** Why this row is not getting a pass, or '' if it is. */
+function sendSkip_(r, skipInside) {
+  if (!trim_(r[R.TICKET - 1])) return 'blank';
+  var email = trim_(r[R.EMAIL - 1]);
+  if (!email || email.indexOf('@') < 0) return 'noemail';
+  if (isOrgAddress_(email)) return 'noemail';   // the office, not the person
+  if (skipInside && trim_(r[R.IN_AT - 1])) return 'inside';
+  return '';
+}
+
+function partyOn_(r) { return parseInt(r[R.PARTY - 1], 10) || 1; }
+
+/** What a send would do, without doing any of it. This is what the
+    confirmation box is built from, so it counts the same rows the
+    send itself will and skips them for the same reasons. */
+function adminSendPreview_(p) {
+  var skipInside = String(p.skipIn || '') === '1';
+  var sh = getRegSheet_(), last = sh.getLastRow();
+  var out = { ok: true, households: 0, people: 0, noEmail: 0, inside: 0,
+              recent: 0, quota: mailLeft_(), lastSend: '',
+              chunk: SEND_CHUNK_ROWS };
+  if (last < 2) return out;
+
+  var rows   = sh.getRange(2, 1, last - 1, REG_HEADERS.length).getValues();
+  var cutoff = new Date().getTime() - 6 * 3600 * 1000;
+  var newest = 0;
+
+  for (var i = 0; i < rows.length; i++) {
+    var why = sendSkip_(rows[i], skipInside);
+    if (why === 'noemail') { out.noEmail++; continue; }
+    if (why === 'inside')  { out.inside++;  continue; }
+    if (why) continue;
+
+    out.households++;
+    out.people += partyOn_(rows[i]);
+
+    var when = rows[i][R.REMINDED - 1];
+    var t = (when && when.getTime) ? when.getTime() : 0;
+    if (!t) continue;
+    if (t > newest) newest = t;
+    if (t > cutoff) out.recent++;
+  }
+
+  if (newest) out.lastSend = new Date(newest).toISOString();
+  return out;
+}
+
+/** Forget the ledger for a run, and for any run abandoned before it. */
+function forgetRuns_(props, keep) {
+  try {
+    var keys = props.getKeys(), pre = 'cf26send:';
+    for (var i = 0; i < keys.length; i++) {
+      if (keys[i].indexOf(pre) !== 0) continue;
+      if (keep && keys[i].indexOf(pre + keep + ':') === 0) continue;
+      props.deleteProperty(keys[i]);
+    }
+  } catch (e) {}
+}
+
+/** One chunk, made safe to ask for twice.
+
+    The page gives up on a request after a while and tries again. For
+    a read that is harmless. For this it would be a catastrophe: the
+    first attempt is still running inside Google, so a retry would
+    mail the same forty families a second time. Nothing on the page's
+    side can prevent that -- it cannot tell a slow send from a dead
+    one -- so the protection has to live here.
+
+    Two things provide it. The lock means the retry waits for the
+    first attempt instead of racing it. The ledger means that once it
+    stops waiting, it finds the answer already written down and hands
+    that back, having sent nothing. */
+function adminSendAll___raw(admin, p) {
+  var run  = trim_(p.run || '');
+  var from = parseInt(p.from, 10) || 2;
+
+  // No run id: a direct call, from the editor or a test. No ledger.
+  if (!run) return sendChunk_(admin, p);
+
+  var lock = LockService.getScriptLock();
+  try { lock.waitLock(300000); }
+  catch (e) {
+    return { ok: false, done: false, nextRow: from, sent: 0, skipped: 0,
+             failed: [], busy: true,
+             error: 'A send is already running. Give it a moment.' };
+  }
+
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var key = 'cf26send:' + run + ':' + from;
+
+    var prior = props.getProperty(key);
+    if (prior) {
+      try {
+        var old = JSON.parse(prior);
+        old.replayed = true;      // the page lost the answer, not the work
+        return old;
+      } catch (e2) {}
+    }
+
+    // A fresh run makes every earlier one dead weight.
+    if (from <= 2) forgetRuns_(props, run);
+
+    var res = sendChunk_(admin, p);
+    try { props.setProperty(key, JSON.stringify(res)); } catch (e3) {}
+    if (res.done) forgetRuns_(props, '');
+    return res;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+/** Send one chunk, starting at row `from`. Answers with where to
+    pick up, so the page can drive the next one. */
+function sendChunk_(admin, p) {
+  var skipInside = String(p.skipIn || '') === '1';
+  var note    = trim_(p.note || '');
+  var subject = trim_(p.subject || '');
+  var from    = parseInt(p.from, 10) || 2;
+  var cap     = parseInt(p.limit, 10) || SEND_CHUNK_ROWS;
+  if (cap < 1)  cap = 1;
+  if (cap > 60) cap = 60;
+  if (from < 2) from = 2;
+
+  var sh = getRegSheet_(), last = sh.getLastRow();
+  var nothing = { ok: true, done: true, sent: 0, skipped: 0, failed: [],
+                  nextRow: from, quota: mailLeft_() };
+  if (last < 2 || from > last) return nothing;
+
+  var rows  = sh.getRange(from, 1, last - from + 1, REG_HEADERS.length).getValues();
+  var began = new Date().getTime();
+  var left  = mailLeft_();
+  var sent = 0, skipped = 0, failed = [], failedCount = 0, i = 0;
+
+  for (i = 0; i < rows.length; i++) {
+    if (sent >= cap) break;
+    if (new Date().getTime() - began > SEND_CHUNK_MS) break;
+
+    var r   = rows[i];
+    var why = sendSkip_(r, skipInside);
+    if (why) { skipped++; continue; }
+
+    // Stop before the last few, not after the last one: a send that
+    // dies on the quota mid-pass is harder to account for than one
+    // that declines to start.
+    if (left > -1 && left < 5) {
+      return { ok: false, done: true, nextRow: from + i, quota: left,
+               sent: sent, skipped: skipped, failed: failed,
+               failedCount: failedCount,
+               error: 'Google will not send any more email today. ' +
+                      'Everything up to this point went out; the rest did not.' };
+    }
+
+    var email = trim_(r[R.EMAIL - 1]);
+    var stamp = sendPass_({
+      ticket:  trim_(r[R.TICKET - 1]).toUpperCase().replace(TICKET_TAG, ''),
+      first:   trim_(r[R.FIRST - 1]),
+      last:    trim_(r[R.LAST - 1]),
+      email:   email,
+      party:   partyOn_(r),
+      guests:  trim_(r[R.GUESTS - 1]),
+      note:    note,
+      subject: subject
+    });
+
+    if (stamp) {
+      sent++;
+      if (left > -1) left--;
+      sh.getRange(from + i, R.REMINDED).setValue(stamp);
+      // Somebody whose original pass never sent now has one.
+      if (!trim_(r[R.SENT - 1])) sh.getRange(from + i, R.SENT).setValue(stamp);
+    } else {
+      failedCount++;
+      // Named, but not without limit: this whole answer gets written
+      // to a script property, and those have a size cap.
+      if (failed.length < 25) {
+        failed.push({
+          name:  fullName_(r[R.FIRST - 1], r[R.LAST - 1]) || trim_(r[R.TICKET - 1]),
+          email: email
+        });
+      }
+    }
+  }
+
+  var nextRow = from + i;
+  return { ok: true, done: nextRow > last, nextRow: nextRow,
+           sent: sent, skipped: skipped, failed: failed,
+           failedCount: failedCount, quota: mailLeft_() };
+}
+
+
 /* ---------- volunteers and admins, from the phone ---------- */
 
 function adminStaff_() {
@@ -4007,6 +4265,10 @@ function adminSetParty_(admin, ticket, howMany) {
 }
 function adminResend_(admin, ticket) {
   try { return adminResend___raw(admin, ticket); }
+  finally { forgetLists_(); }
+}
+function adminSendAll_(admin, p) {
+  try { return adminSendAll___raw(admin, p); }
   finally { forgetLists_(); }
 }
 function growHousehold_(sheet, row, parsed, html) {

@@ -1307,7 +1307,10 @@ html, body { overflow-x: clip; max-width: 100%; }
 }
 .cf26-quick .qt { font-size: 16px; font-weight: 800; line-height: 1.25; }
 .cf26-quick .qs { font-size: 13px; color: var(--muted); margin-top: 4px; line-height: 1.4; }
-.cf26-quick .qt::after { content: " \203A"; color: var(--gold-dark); font-weight: 700; }
+/* Non-breaking space, not a plain one: with a plain space the browser
+   may wrap between the last word and the chevron, leaving the arrow
+   stranded alone on a second line. */
+.cf26-quick .qt::after { content: "\00A0\203A"; color: var(--gold-dark); font-weight: 700; }
 
 @media (max-width: 780px) {
   .cf26 .cf26-quick.cf26-band { padding: 16px 0 18px; }
@@ -1371,7 +1374,7 @@ html, body { overflow-x: clip; max-width: 100%; }
         <a class="cfnav-link" href="#about" data-cf="nav.6b21fb79">About</a>
         <a class="cfnav-link" href="#stage" data-cf="nav.1b8ec34a">On stage</a>
         <a class="cfnav-link" href="#food" data-cf="nav.ea0dd4b7">Food &amp; Booths</a>
-        <a class="cfnav-link" href="raffle/" data-cf="nav.ac37b40b">Registration </a>
+        <a class="cfnav-link" href="raffle/" data-cf="nav.ac37b40b">Reserve Your Spot </a>
         <a class="cfnav-link" href="#location" data-cf="nav.d219c681">Location</a>
         <a class="cfnav-link" href="#questions" data-cf="nav.9a1fc173">FAQ</a>
       </div>
@@ -1400,7 +1403,7 @@ html, body { overflow-x: clip; max-width: 100%; }
       </div>
 
       <div class="cf26-cta-row">
-        <a class="cf26-btn cf26-btn-gold" href="raffle/" data-cf="hero.ee79c420" data-ev="register_hero">Register</a>
+        <a class="cf26-btn cf26-btn-gold" href="raffle/" data-cf="hero.ee79c420" data-ev="register_hero">Reserve Your Spot</a>
         <a class="cf26-btn cf26-btn-ghost" href="raffle" data-cf-href="hero.987469ad" data-cf="hero.8bb7dd5b" data-cf-blank=""></a>
       </div>
         </div>
@@ -1642,8 +1645,8 @@ Students from Houston-area schools open the afternoon.</span><span class="cf26-f
     <div class="cf26-wrap">
       <span class="cf26-raffle-badge" data-cf="raffle.3d1800b9">FREE TO ENTER</span>
       <h2 data-cf="raffle.2bdb828d">Win a prize at the festival</h2>
-      <p data-cf="raffle.67a811a8">Help us keep Houston Chanukah Fest safe and smooth for all families by registering in advance. Plus, every pre-registered guest is automatically entered into our Grand Chanukah Free Raffle!</p>
-      <a class="cf26-raffle-btn" href="raffle/" data-cf-href="raffle.8a44954d" data-ev="raffle_band" data-cf="raffle.28f00c1c">Registration &amp; Raffle</a>
+      <p data-cf="raffle.67a811a8">Help us keep Houston Chanukah Fest safe and smooth for all families by reserving your spot in advance. Plus, every guest who reserves is automatically entered into our Grand Chanukah Free Raffle!</p>
+      <a class="cf26-raffle-btn" href="raffle/" data-cf-href="raffle.8a44954d" data-ev="raffle_band" data-cf="raffle.28f00c1c">Reserve Your Spot &amp; Raffle</a>
     </div>
   </div><div class="cf26-seats cf26-band" id="seating" data-cf-sec="seating">
     <div class="cf26-wrap">
@@ -1747,8 +1750,8 @@ Secure your reserved seats today!</p>
         </div>
         <div class="cf26-q">
           <details>
-            <summary><h3 data-cf="faq.bf8463dc">Should I pre-register?</h3></summary>
-            <div class="cf26-q-body">          <p>Help us keep Houston Chanukah Fest safe and smooth for all families by registering in advance. Plus, every pre-registered guest is automatically entered into our Grand Chanukah Free Raffle! 🎟️✨ 👉 <a class="cf26-q-link" href="raffle/" data-ev="prereg_faq">Register here</a></p></div>
+            <summary><h3 data-cf="faq.bf8463dc">Should I reserve my spot?</h3></summary>
+            <div class="cf26-q-body">          <p>Help us keep Houston Chanukah Fest safe and smooth for all families by reserving your spot in advance. Plus, every guest who reserves is automatically entered into our Grand Chanukah Free Raffle! 🎟️✨ 👉 <a class="cf26-q-link" href="raffle/" data-ev="prereg_faq">Reserve your spot here</a></p></div>
           </details>
         </div>
       </div>
